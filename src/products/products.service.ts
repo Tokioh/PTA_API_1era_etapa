@@ -9,6 +9,7 @@ import { Repository } from 'typeorm';
 import { Product } from './entities/product.entity';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { QueryProductDto } from './dto/query-product.dto';
 
 @Injectable()
 export class ProductsService {
@@ -44,10 +45,40 @@ export class ProductsService {
     }
   }
 
-  async findAll(): Promise<Product[]> {
-    return await this.productRepository.find({
+  async findAll(query?: QueryProductDto): Promise<Product[]> {
+    let products = await this.productRepository.find({
       order: { createdAt: 'DESC' },
     });
+
+    if (query?.category) {
+      const cat = query.category.toLowerCase().trim();
+      products = products.filter(
+        (p) => (p.category || '').toLowerCase() === cat,
+      );
+    }
+
+    if (query?.search) {
+      const term = query.search.toLowerCase().trim();
+      products = products.filter(
+        (p) =>
+          p.name.toLowerCase().includes(term) ||
+          (p.description || '').toLowerCase().includes(term) ||
+          p.sku.toLowerCase().includes(term),
+      );
+    }
+
+    if (query?.isAvailable !== undefined) {
+      products = products.filter((p) => p.isAvailable === query.isAvailable);
+    }
+
+    if (query?.page !== undefined || query?.limit !== undefined) {
+      const page = query.page ?? 1;
+      const limit = query.limit ?? 20;
+      const start = (page - 1) * limit;
+      products = products.slice(start, start + limit);
+    }
+
+    return products;
   }
 
   async findOne(id: string): Promise<Product> {
@@ -109,8 +140,10 @@ export class ProductsService {
   }
 
   private handleDBExceptions(error: any): never {
-    if (error.code === '23505') {
-      throw new BadRequestException(error.detail || 'Llave duplicada en la base de datos');
+    if (error?.code === '23505') {
+      throw new BadRequestException(
+        error.detail || 'Llave duplicada en la base de datos',
+      );
     }
     throw new InternalServerErrorException(
       'Ocurrió un error inesperado al procesar la solicitud en la base de datos.',
