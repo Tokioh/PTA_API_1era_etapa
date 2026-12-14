@@ -76,7 +76,7 @@ export function setupSwagger(app: INestApplication): void {
   const port = process.env.PORT || '3000';
   const localUrl = process.env.APP_URL || `http://localhost:${port}`;
   const prodUrl =
-    process.env.PRODUCTION_API_URL || 'https://techstore-api.onrender.com';
+    process.env.PRODUCTION_API_URL || 'https://techstore.crivix.es';
 
   const builder = new DocumentBuilder()
     .setTitle('TechStore API - Backend NestJS')

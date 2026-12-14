@@ -72,13 +72,13 @@ flowchart LR
 
 ## 🌐 3. URLs de Entornos (Local, Contenedores y Producción)
 
-| Servicio | Desarrollo Local | Docker Compose | Producción (Plantilla Render/Vercel) |
+| Servicio | Desarrollo Local | Docker Compose | Producción (Dokploy) |
 | :--- | :--- | :--- | :--- |
-| **Cliente Web (SPA)** | `http://localhost:5173` | `http://localhost:8080` | `https://techstore-web.onrender.com` |
-| **API REST Base** | `http://localhost:3000/api/v1` | `http://localhost:3000/api/v1` | `https://techstore-api.onrender.com/api/v1` |
-| **Healthcheck API** | `http://localhost:3000/api/v1/health` | `http://localhost:3000/api/v1/health` | `https://techstore-api.onrender.com/api/v1/health` |
-| **Swagger UI** | `http://localhost:3000/api/docs` | `http://localhost:3000/api/docs` | `https://techstore-api.onrender.com/api/docs` |
-| **OpenAPI JSON** | `http://localhost:3000/api/docs-json` | `http://localhost:3000/api/docs-json` | `https://techstore-api.onrender.com/api/docs-json` |
+| **Cliente Web (SPA)** | `http://localhost:5173` | `http://localhost:8080` | `https://techstore.crivix.es` |
+| **API REST Base** | `http://localhost:3000/api/v1` | `http://localhost:3000/api/v1` | `https://techstore.crivix.es/api/v1` |
+| **Healthcheck API** | `http://localhost:3000/api/v1/health` | `http://localhost:3000/api/v1/health` | `https://techstore.crivix.es/api/v1/health` |
+| **Swagger UI** | `http://localhost:3000/api/docs` | `http://localhost:3000/api/docs` | `https://techstore.crivix.es/api/docs` |
+| **OpenAPI JSON** | `http://localhost:3000/api/docs-json` | `http://localhost:3000/api/docs-json` | `https://techstore.crivix.es/api/docs-json` |
 
 > Swagger OpenAPI 3.0 publica ambos servidores (`APP_URL` y `PRODUCTION_API_URL`) y se mantiene sincronizado con todos los endpoints consumidos por el cliente React.
 
@@ -264,20 +264,25 @@ Cada `push` o `pull_request` sobre `main`, `master` o `develop` ejecuta tres job
 ### Estrategia de Esquema de Base de Datos
 En el entorno académico y de despliegue inicial, TypeORM sincroniza las entidades (`users`, `products`, `orders`) automáticamente cuando `DB_SYNCHRONIZE=true` y `SEED_ON_STARTUP=true` realiza una siembra idempotente sin duplicar registros. Para evolución controlada en producción avanzada, se recomienda establecer `DB_SYNCHRONIZE=false` y aplicar migraciones versionadas de TypeORM antes de iniciar el contenedor.
 
-### Despliegue Rápido en Render (Blueprint `render.yaml`)
-1. Subir el repositorio actualizado a GitHub.
-2. En [Render](https://render.com), seleccionar **New → Blueprint** y conectar el repositorio `PTA_API_1era_etapa`.
-3. Render detectará automáticamente `render.yaml` y aprovisionará:
-   - Base de datos PostgreSQL (`techstore-db`).
-   - Servicio web Docker de la API (`techstore-api`) con `DATABASE_URL`, `DB_SSL=true`, `JWT_SECRET` autogenerado, `CORS_ORIGINS` y `SEED_ON_STARTUP=true`.
-   - Sitio estático del cliente web (`techstore-web`) con `VITE_API_BASE_URL` apuntando a la API desplegada y regla de rewrite `/* -> /index.html`.
-4. Verificar `https://<tu-api>.onrender.com/api/v1/health`, `/api/docs` y la URL pública del cliente web.
+### Despliegue Automatizado en Dokploy (`https://techstore.crivix.es`)
+El despliegue en producción se realiza en **Dokploy** conectado directamente al repositorio GitHub (`Tokioh/PTA_API_1era_etapa`, rama `main`) mediante **Docker Compose** (`./docker-compose.yml`) con **Auto Deploy** activado en cada `push`:
 
-### Alternativa de Despliegue del Cliente en Vercel
-1. Importar el repositorio en [Vercel](https://vercel.com) configurando **Root Directory = `client`**.
-2. Configurar las variables `VITE_API_BASE_URL` y `VITE_SWAGGER_URL` con la URL real de la API.
-3. Agregar el dominio generado por Vercel a `CORS_ORIGINS` en las variables de entorno de la API.
-4. El archivo `client/vercel.json` ya incluye el rewrite SPA para React Router.
+1. Crear un proyecto y un servicio tipo **Compose** en Dokploy apuntando al repositorio `Tokioh/PTA_API_1era_etapa` (rama `main`, ruta `./docker-compose.yml`) y activar **Auto Deploy** (webhook de GitHub).
+2. Configurar las variables de entorno del stack en Dokploy:
+   - `NODE_ENV=production`
+   - `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `JWT_SECRET` (credenciales seguras de producción)
+   - `CORS_ORIGINS=https://techstore.crivix.es`
+   - `APP_URL=https://techstore.crivix.es`
+   - `PRODUCTION_API_URL=https://techstore.crivix.es`
+   - `VITE_API_BASE_URL=https://techstore.crivix.es/api/v1`
+   - `VITE_SWAGGER_URL=https://techstore.crivix.es/api/docs`
+   - `SEED_ON_STARTUP=true`
+3. En la pestaña **Domains** de Dokploy, vincular el dominio **`techstore.crivix.es`** (con HTTPS/Let's Encrypt automático vía Traefik) al servicio **`web`** (puerto interno `80`). Gracias al proxy inverso configurado en `client/nginx.conf` (`location /api/ -> http://api:3000`), el mismo dominio expone:
+   - Cliente Web: `https://techstore.crivix.es`
+   - API REST: `https://techstore.crivix.es/api/v1`
+   - Healthcheck: `https://techstore.crivix.es/api/v1/health`
+   - Swagger UI: `https://techstore.crivix.es/api/docs`
+4. Ejecutar **Deploy** y verificar que los tres contenedores (`postgres`, `api` y `web`) queden saludables.
 
 ---
 

@@ -67,8 +67,8 @@ jobs:
 
       - name: Build Vite production bundle
         env:
-          VITE_API_BASE_URL: https://techstore-api.onrender.com/api/v1
-          VITE_SWAGGER_URL: https://techstore-api.onrender.com/api/docs
+          VITE_API_BASE_URL: https://techstore.crivix.es/api/v1
+          VITE_SWAGGER_URL: https://techstore.crivix.es/api/docs
         run: bun run build
 
   docker-ci:
