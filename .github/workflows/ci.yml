@@ -1,0 +1,89 @@
+name: TechStore CI - Build, Tests & Containers
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master, develop]
+
+jobs:
+  api-ci:
+    name: Backend NestJS (Lint, Build, Unit & E2E)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install backend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Static analysis (oxlint)
+        run: bun run lint
+
+      - name: Compile NestJS API
+        run: bun run build
+
+      - name: Run unit tests (Jest)
+        run: bun run --bun test -- --verbose
+
+      - name: Run E2E tests (Jest + Supertest)
+        run: bun run --bun test:e2e -- --verbose
+
+  web-ci:
+    name: Frontend React + Vite + TypeScript (Typecheck & Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript type-check
+        run: bun run typecheck
+
+      - name: Build Vite production bundle
+        env:
+          VITE_API_BASE_URL: https://techstore-api.onrender.com/api/v1
+          VITE_SWAGGER_URL: https://techstore-api.onrender.com/api/docs
+        run: bun run build
+
+  docker-ci:
+    name: Docker Compose & Images Validation
+    runs-on: ubuntu-latest
+    needs: [api-ci, web-ci]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml syntax
+        run: docker compose config --quiet
+
+      - name: Build API Docker image
+        run: docker build -t techstore-api:ci .
+
+      - name: Build Web Client Docker image
+        run: docker build -t techstore-web:ci ./client

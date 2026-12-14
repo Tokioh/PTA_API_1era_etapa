@@ -143,6 +143,9 @@ describe('TechStore API - Flujos HTTP Críticos (E2E)', () => {
       ],
     }).compile();
 
+    process.env.CORS_ORIGINS =
+      'http://localhost:5173,https://techstore-web.onrender.com';
+
     app = moduleFixture.createNestApplication(new ExpressAdapter());
     configureApp(app);
     setupSwagger(app);
@@ -176,14 +179,48 @@ describe('TechStore API - Flujos HTTP Críticos (E2E)', () => {
       expect(res.body.timestamp).toBeDefined();
     });
 
+    it('GET /api/v1/health debe responder 200 con metadatos operativos', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/health')
+        .expect(200);
+
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.status).toBe('ok');
+      expect(res.body.data.version).toBe('4.0.0');
+    });
+
+    it('CORS por variable de entorno debe permitir orígenes autorizados y bloquear no autorizados', async () => {
+      const allowedRes = await request(app.getHttpServer())
+        .get('/api/v1/health')
+        .set('Origin', 'http://localhost:5173')
+        .expect(200);
+
+      expect(allowedRes.headers['access-control-allow-origin']).toBe(
+        'http://localhost:5173',
+      );
+      expect(allowedRes.headers['access-control-allow-credentials']).toBe(
+        'true',
+      );
+
+      const blockedRes = await request(app.getHttpServer())
+        .get('/api/v1/health')
+        .set('Origin', 'https://evil-domain.example')
+        .expect(200);
+
+      expect(blockedRes.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
     it('GET /api/docs-json debe publicar especificación OpenAPI con Bearer auth y endpoints', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/docs-json')
         .expect(200);
 
       expect(res.body.info.title).toContain('TechStore API');
-      expect(res.body.info.version).toBe('3.0.0');
+      expect(res.body.info.version).toBe('4.0.0');
+      expect(Array.isArray(res.body.servers)).toBe(true);
+      expect(res.body.servers.length).toBeGreaterThanOrEqual(2);
       expect(res.body.components.securitySchemes['JWT-auth']).toBeDefined();
+      expect(res.body.paths['/api/v1/health']).toBeDefined();
       expect(res.body.paths['/api/v1/auth/login']).toBeDefined();
       expect(res.body.paths['/api/v1/products']).toBeDefined();
       expect(res.body.paths['/api/v1/orders']).toBeDefined();

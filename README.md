@@ -1,167 +1,292 @@
-# 🛒 TechStore API - Backend NestJS (Etapa 3: Autorización, Calidad y Documentación)
+# 🛒 TechStore — Integración Web Final y Despliegue (Etapa 4)
 
 **Universidad Laica Eloy Alfaro de Manabí (ULEAM)**  
-**Carrera:** Tecnologías de la Información / Ingeniería de Software  
+**Carrera:** Tecnologías de la Información  
 **Asignatura:** Desarrollo Backend Web con NestJS  
 **Nivel:** 7mo Semestre  
 **Docente:** Edgardo Panchana Flores  
 **Integrante:** Alonso Bailon Kevin Joel  
-**Versión:** `3.0.0`
+**Repositorio:** `https://github.com/Tokioh/PTA_API_1era_etapa`  
+**Versión:** `4.0.0`
 
 ---
 
-## 📋 1. Resumen y Continuidad (Changelog Etapas 1 → 3)
+## 📋 1. Resumen y Continuidad (Changelog Etapas 1 → 4)
 
 | Etapa | Alcance Implementado |
 | :--- | :--- |
 | **Etapa 1** | Arquitectura modular NestJS + TypeORM + PostgreSQL, entidad `Product`, CRUD completo con `ValidationPipe` global y `ParseUUIDPipe`. |
-| **Etapa 2** | Módulo `Users` con contraseñas cifradas (`bcryptjs`), módulo `Auth` con JWT (`@nestjs/jwt` + `passport-jwt`), y módulo `Orders` con relación a `User` y `Product` y control transaccional de stock. |
-| **Etapa 3** | Autorización basada en roles (`@Roles`, `RolesGuard`, `JwtAuthGuard`), protección de recursos propios en `Orders`, manejo transversal (`AllExceptionsFilter` + `ResponseTransformInterceptor`), documentación **Swagger OpenAPI 3** (`/api/docs`) y suites automatizadas con **Jest** (25 pruebas unitarias + 12 pruebas HTTP E2E). |
+| **Etapa 2** | Módulo `Users` con contraseñas cifradas (`bcryptjs`), módulo `Auth` con JWT (`@nestjs/jwt` + `passport-jwt`), y módulo `Orders` con relación a `User` y `Product` y control de stock. |
+| **Etapa 3** | Autorización basada en roles (`@Roles`, `RolesGuard`, `JwtAuthGuard`), protección de recursos propios en `Orders`, manejo transversal (`AllExceptionsFilter` + `ResponseTransformInterceptor`), documentación **Swagger OpenAPI 3** (`/api/docs`) y suites automatizadas con **Jest**. |
+| **Etapa 4** | Cliente web **React + Vite + TypeScript** (`client/`) con **React Router**, cliente HTTP centralizado sobre **Fetch API** y **Context API** para sesión/rol; **CORS gobernado por variables de entorno** (`CORS_ORIGINS`); endpoint `/api/v1/health`; seed idempotente (`src/seed.ts`); **Dockerfiles multi-stage** y **Docker Compose** (PostgreSQL + API + Web); pipeline **CI con GitHub Actions** y manifiestos de despliegue (`render.yaml`, `client/vercel.json`). |
 
 ---
 
-## 🏛️ 2. Arquitectura del Proyecto
+## 🏛️ 2. Arquitectura del Sistema
+
+```mermaid
+flowchart LR
+    U["Navegador del Usuario"] -->|"HTTP / SPA"| WEB["Cliente Web (React + Vite + TS)\nNginx / Vite :8080 o :5173"]
+    WEB -->|"Fetch API + Bearer JWT\n(CORS controlado por CORS_ORIGINS)"| API["TechStore API (NestJS 12)\n:3000/api/v1"]
+    U -->|"Documentación Interactiva"| SWAG["Swagger OpenAPI 3\n:3000/api/docs"]
+    SWAG --> API
+    API -->|"TypeORM"| DB[("PostgreSQL 15\n:5432 / host :5433")]
+```
+
+### Estructura del Repositorio
 
 ```text
-src/
-├── common/
-│   ├── decorators/         # @Roles(), @Public(), @CurrentUser()
-│   ├── enums/              # Role (admin, customer)
-│   ├── filters/            # AllExceptionsFilter (formato uniforme sin ocultar errores 500)
-│   ├── guards/             # JwtAuthGuard y RolesGuard (globales via APP_GUARD)
-│   └── interceptors/       # ResponseTransformInterceptor (envelope consistente)
-├── users/                  # Gestión de usuarios y roles (Solo ADMIN)
-├── auth/                   # Registro, Login JWT, JwtStrategy y perfil autenticado
-├── products/               # Catálogo de productos con filtros QueryProductDto
-├── orders/                 # Pedidos con control de stock y propiedad de recursos
-├── app.bootstrap.ts        # Configuración compartida (ValidationPipe, prefix, Swagger)
-├── app.module.ts           # Módulo raíz y registro de componentes transversales
-├── main.ts                 # Arranque HTTP + publicación de Swagger
-└── seed-admin.ts           # Script de creación de usuario administrador inicial
-test/
-├── jest-e2e.json           # Configuración Jest para pruebas HTTP E2E
-└── app.e2e-spec.ts         # 12 casos E2E sobre flujos críticos (Supertest)
+.
+├── .github/workflows/ci.yml        # Pipeline CI (Lint, Build, Unit, E2E, Client Build, Docker)
+├── Dockerfile                      # Imagen multi-stage de la API NestJS
+├── docker-compose.yml              # Orquestación única: PostgreSQL + API + Cliente Web
+├── render.yaml                     # Blueprint de despliegue en Render (DB + API + Web)
+├── .env.example                    # Plantilla de variables de entorno del backend
+├── src/
+│   ├── common/                     # Guards, Decorators, Roles, AllExceptionsFilter, Interceptor
+│   ├── auth/                       # Registro, Login JWT, JwtStrategy y /auth/profile
+│   ├── users/                      # Gestión de usuarios y roles (Solo ADMIN)
+│   ├── products/                   # Catálogo e inventario con filtros y paginación
+│   ├── orders/                     # Pedidos con control de stock y validación de propiedad
+│   ├── app.bootstrap.ts            # Prefijo global, ValidationPipe, CORS por env y Swagger
+│   ├── app.module.ts               # Configuración TypeORM (DATABASE_URL / DB_*) y módulos
+│   ├── seed-data.ts                # Siembra idempotente (admin, cliente demo y 6 productos)
+│   ├── seed.ts / seed-admin.ts     # Scripts CLI de inicialización de datos
+│   └── main.ts                     # Arranque HTTP (0.0.0.0) + seed opcional al iniciar
+├── test/
+│   └── app.e2e-spec.ts             # 14 pruebas HTTP E2E (Supertest + CORS + Swagger + Roles)
+└── client/                         # Cliente Web React + Vite + TypeScript
+    ├── Dockerfile                  # Build multi-stage + Nginx con fallback SPA
+    ├── nginx.conf                  # Regla try_files para React Router
+    ├── vercel.json                 # Rewrites SPA para despliegue en Vercel
+    ├── .env.example                # Variables de entorno del cliente (VITE_API_BASE_URL)
+    └── src/
+        ├── api/httpClient.ts       # Cliente HTTP centralizado (Fetch API + Bearer + ApiError)
+        ├── api/services.ts         # Servicios tipados (health, auth, products, orders, users)
+        ├── context/AuthContext.tsx # Context API para sesión persistente, JWT y rol
+        ├── components/             # Layout, ProtectedRoute y ErrorBanner (400/401/403/404)
+        └── pages/                  # Catálogo, Detalle Producto, Login, Pedidos, Admin
 ```
 
 ---
 
-## 🔐 3. Matriz de Roles y Autorización
+## 🌐 3. URLs de Entornos (Local, Contenedores y Producción)
 
-Se definen dos roles principales (`src/common/enums/role.enum.ts`):
-- **`admin`**: Gestión total del catálogo de productos, administración de usuarios/roles y control de todos los pedidos.
-- **`customer`**: Consulta pública de productos y gestión exclusiva de sus **propios** pedidos (con bloqueo `403 Forbidden` sobre pedidos ajenos o confirmación de estado).
+| Servicio | Desarrollo Local | Docker Compose | Producción (Plantilla Render/Vercel) |
+| :--- | :--- | :--- | :--- |
+| **Cliente Web (SPA)** | `http://localhost:5173` | `http://localhost:8080` | `https://techstore-web.onrender.com` |
+| **API REST Base** | `http://localhost:3000/api/v1` | `http://localhost:3000/api/v1` | `https://techstore-api.onrender.com/api/v1` |
+| **Healthcheck API** | `http://localhost:3000/api/v1/health` | `http://localhost:3000/api/v1/health` | `https://techstore-api.onrender.com/api/v1/health` |
+| **Swagger UI** | `http://localhost:3000/api/docs` | `http://localhost:3000/api/docs` | `https://techstore-api.onrender.com/api/docs` |
+| **OpenAPI JSON** | `http://localhost:3000/api/docs-json` | `http://localhost:3000/api/docs-json` | `https://techstore-api.onrender.com/api/docs-json` |
+
+> Swagger OpenAPI 3.0 publica ambos servidores (`APP_URL` y `PRODUCTION_API_URL`) y se mantiene sincronizado con todos los endpoints consumidos por el cliente React.
+
+---
+
+## ⚙️ 4. Variables de Entorno
+
+### Backend (`.env` basado en `.env.example`)
+
+| Variable | Descripción | Valor por Defecto |
+| :--- | :--- | :--- |
+| `PORT` | Puerto HTTP de la API | `3000` |
+| `HOST` | Interfaz de enlace (requerido `0.0.0.0` en Docker/nube) | `0.0.0.0` |
+| `NODE_ENV` | Entorno (`development` / `production`) | `development` |
+| `CORS_ORIGINS` | Lista separada por comas de orígenes permitidos | `http://localhost:5173,http://localhost:4173,http://localhost:8080,http://localhost:3000` |
+| `APP_URL` | URL pública/local del servidor actual (Swagger) | `http://localhost:3000` |
+| `PRODUCTION_API_URL` | URL de producción documentada en Swagger | `https://techstore-api.onrender.com` |
+| `DATABASE_URL` | Cadena PostgreSQL completa (opcional, usada en Render/Railway) | *(no definida en local)* |
+| `DB_HOST` / `DB_PORT` | Host y puerto de PostgreSQL | `localhost` / `5433` (`postgres:5432` en Compose) |
+| `DB_USERNAME` / `DB_PASSWORD` / `DB_NAME` | Credenciales y base de datos | `postgres` / `postgres` / `techstore_db` |
+| `DB_SYNCHRONIZE` | Sincronización automática de esquema TypeORM | `true` |
+| `DB_SSL` | Habilitar TLS hacia PostgreSQL administrado | `false` (`true` en Render) |
+| `JWT_SECRET` | Clave secreta para firmar tokens JWT | `techstore-super-secret-jwt-key-2026` |
+| `JWT_EXPIRES_IN` | Tiempo de expiración del token | `2h` |
+| `SEED_ON_STARTUP` | Si es `true`, siembra admin, cliente demo y catálogo inicial al arrancar | `true` |
+
+### Cliente Web (`client/.env` basado en `client/.env.example`)
+
+| Variable | Descripción | Valor por Defecto |
+| :--- | :--- | :--- |
+| `VITE_API_BASE_URL` | URL base de la API incluyendo `/api/v1` | `http://localhost:3000/api/v1` |
+| `VITE_SWAGGER_URL` | URL de la documentación Swagger | `http://localhost:3000/api/docs` |
+
+---
+
+## 🐳 5. Procedimiento Único de Inicio (Docker Compose)
+
+Desde una copia limpia del repositorio, toda la solución (**PostgreSQL + API NestJS + Cliente Web React/Nginx**) inicia con un único comando:
+
+```powershell
+docker compose up --build
+```
+
+Para ejecutar en segundo plano y detener posteriormente:
+
+```powershell
+# Iniciar en segundo plano
+docker compose up -d --build
+
+# Ver estado de contenedores y healthchecks
+docker compose ps
+
+# Detener y conservar datos de PostgreSQL
+docker compose down
+
+# Detener y reiniciar base de datos desde cero
+docker compose down -v
+```
+
+Al finalizar el arranque:
+1. **PostgreSQL** levanta y pasa su healthcheck (`pg_isready`).
+2. **API NestJS** sincroniza el esquema TypeORM, ejecuta el seed idempotente (`SEED_ON_STARTUP=true`) creando el usuario administrador, el cliente demo y 6 productos tecnológicos, y responde en `http://localhost:3000/api/v1/health`.
+3. **Cliente Web** queda disponible en **`http://localhost:8080`**.
+
+### Credenciales Demo Sembradas Automáticamente
+
+| Rol | Correo | Contraseña |
+| :--- | :--- | :--- |
+| **`admin`** | `admin@techstore.ec` | `Admin2026!` |
+| **`customer`** | `cliente@techstore.ec` | `Cliente2026!` |
+
+---
+
+## 💻 6. Ejecución Local en Desarrollo (Sin Contenedores para App)
+
+### Prerrequisitos
+- [Node.js](https://nodejs.org/) `>= 22`
+- [Bun](https://bun.sh/) `>= 1.2`
+- PostgreSQL 15+ (o `docker compose up -d postgres`)
+
+### Pasos
+
+```powershell
+# 1. Instalar dependencias del backend y del cliente web
+bun install
+Set-Location client; bun install; Set-Location ..
+
+# 2. Copiar variables de entorno
+Copy-Item .env.example .env
+Copy-Item client/.env.example client/.env
+
+# 3. Levantar solo PostgreSQL con Docker
+docker compose up -d postgres
+
+# 4. (Opcional) Ejecutar siembra manual de usuarios y productos
+bun run seed
+
+# 5. Terminal 1: levantar API NestJS en modo desarrollo
+bun run start:dev
+
+# 6. Terminal 2: levantar cliente web React + Vite
+Set-Location client; bun run dev
+```
+
+---
+
+## 🧭 7. Flujos Integrados y Manejo de Errores en el Cliente Web
+
+El cliente React (`client/`) consume los endpoints reales de la API mediante un cliente HTTP centralizado (`client/src/api/httpClient.ts`) y gestiona la sesión y el rol mediante `AuthContext` (`client/src/context/AuthContext.tsx`):
+
+- **Login, registro y persistencia de sesión**: `POST /api/v1/auth/login` y `POST /api/v1/auth/register`. El token se almacena en `localStorage` y al recargar la página se revalida contra `GET /api/v1/auth/profile`.
+- **Colección y detalle**:
+  - Catálogo público (`GET /api/v1/products` con filtros `search`, `category`, `isAvailable`) y detalle (`GET /api/v1/products/:id`).
+  - Pedidos autenticados (`GET /api/v1/orders` y `GET /api/v1/orders/:id`).
+- **Operaciones de escritura según rol**:
+  - **`customer` / `admin`**: crear pedido (`POST /api/v1/orders`), actualizar notas/cantidad o cancelar (`PATCH /api/v1/orders/:id`), eliminar pedido pendiente (`DELETE /api/v1/orders/:id`).
+  - **`admin`**: crear/editar/eliminar productos (`POST`, `PATCH`, `DELETE /api/v1/products`), confirmar pedidos y cambiar roles de usuarios (`PATCH /api/v1/users/:id/role`).
+- **Visualización comprensible de errores HTTP (`ErrorBanner.tsx`)**:
+  - **`400 Bad Request`**: validación DTO (botón *"Rellenar datos inválidos (400)"* en Gestión de Productos o *"Probar error 400 (sin stock)"* en Detalle de Producto).
+  - **`401 Unauthorized`**: credenciales erróneas en Login (botón *"Probar 401"*) o sesión JWT expirada (limpieza automática de sesión con aviso).
+  - **`403 Forbidden`**: acceso como `customer` a `/admin/users`, intento de crear/eliminar productos o intentar confirmar un pedido propio.
+  - **`404 Not Found`**: acceso a UUID inexistente desde el botón *"Probar error 404"* en el catálogo o *"Probar pedido 404"* en pedidos.
+
+---
+
+## 🔐 8. Matriz de Roles y Endpoints
 
 | Método | Endpoint | Auth JWT | Roles Permitidos | Regla de Acceso / Propiedad |
 | :--- | :--- | :---: | :--- | :--- |
-| `GET` | `/api/v1` | No (`@Public`) | Todos | Estado de salud de la API |
-| `POST` | `/api/v1/auth/register` | No (`@Public`) | Todos | Crea usuario con rol `customer` y emite JWT |
+| `GET` | `/api/v1` | No (`@Public`) | Todos | Mensaje raíz de estado |
+| `GET` | `/api/v1/health` | No (`@Public`) | Todos | Healthcheck de contenedores y monitoreo |
+| `POST` | `/api/v1/auth/register` | No (`@Public`) | Todos | Crea usuario `customer` y emite JWT |
 | `POST` | `/api/v1/auth/login` | No (`@Public`) | Todos | Valida credenciales y emite JWT Bearer |
-| `GET` | `/api/v1/auth/profile` | Sí | `admin`, `customer` | Retorna el perfil del usuario autenticado |
-| `GET` | `/api/v1/products` | No (`@Public`) | Todos | Consulta catálogo con filtros (`category`, `search`, `isAvailable`, `page`, `limit`) |
+| `GET` | `/api/v1/auth/profile` | Sí | `admin`, `customer` | Valida sesión y retorna perfil del usuario |
+| `GET` | `/api/v1/products` | No (`@Public`) | Todos | Catálogo con filtros y paginación |
 | `GET` | `/api/v1/products/:id` | No (`@Public`) | Todos | Detalle de producto por UUID |
-| `POST` | `/api/v1/products` | Sí | `admin` | Crea producto validando unicidad de SKU y nombre |
-| `PATCH` | `/api/v1/products/:id` | Sí | `admin` | Actualiza precio, stock o atributos |
-| `DELETE` | `/api/v1/products/:id` | Sí | `admin` | Elimina producto del catálogo |
-| `POST` | `/api/v1/orders` | Sí | `admin`, `customer` | Crea pedido propio y descuenta stock automáticamente |
-| `GET` | `/api/v1/orders` | Sí | `admin`, `customer` | `customer`: solo pedidos propios; `admin`: todos |
-| `GET` | `/api/v1/orders/:id` | Sí | `admin`, `customer` | Solo propietario del pedido o `admin` (`403` si es ajeno) |
-| `PATCH` | `/api/v1/orders/:id` | Sí | `admin`, `customer` | Propietario solo edita/cancela pedido propio; solo `admin` confirma |
-| `DELETE` | `/api/v1/orders/:id` | Sí | `admin`, `customer` | Propietario elimina solo pedidos propios pendientes; repone stock |
-| `GET` | `/api/v1/users` | Sí | `admin` | Lista todos los usuarios sin exponer contraseñas |
-| `GET` | `/api/v1/users/:id` | Sí | `admin` | Consulta usuario por UUID |
+| `POST` | `/api/v1/products` | Sí | `admin` | Crea producto validando SKU y nombre único |
+| `PATCH` | `/api/v1/products/:id` | Sí | `admin` | Actualiza atributos, precio o stock |
+| `DELETE` | `/api/v1/products/:id` | Sí | `admin` | Elimina producto |
+| `POST` | `/api/v1/orders` | Sí | `admin`, `customer` | Crea pedido propio y descuenta stock |
+| `GET` | `/api/v1/orders` | Sí | `admin`, `customer` | `customer`: propios; `admin`: todos |
+| `GET` | `/api/v1/orders/:id` | Sí | `admin`, `customer` | Propietario o `admin` (`403` si es ajeno) |
+| `PATCH` | `/api/v1/orders/:id` | Sí | `admin`, `customer` | Cliente edita/cancela propio; solo `admin` confirma |
+| `DELETE` | `/api/v1/orders/:id` | Sí | `admin`, `customer` | Propietario si está `pending`, o `admin`; repone stock |
+| `GET` | `/api/v1/users` | Sí | `admin` | Lista usuarios sin exponer contraseñas |
 | `PATCH` | `/api/v1/users/:id/role` | Sí | `admin` | Cambia el rol de un usuario |
 | `DELETE` | `/api/v1/users/:id` | Sí | `admin` | Elimina un usuario |
 
 ---
 
-## ⚙️ 4. Manejo Transversal de Respuestas y Errores
+## 🧪 9. Pruebas Automatizadas e Integración Continua (CI)
 
-- **Respuestas exitosas (`ResponseTransformInterceptor`)**:
-```json
-{
-  "success": true,
-  "statusCode": 200,
-  "data": {},
-  "timestamp": "2026-11-29T22:00:00.000Z",
-  "path": "/api/v1/products"
-}
-```
-- **Errores estandarizados (`AllExceptionsFilter`)**:
-```json
-{
-  "success": false,
-  "statusCode": 403,
-  "error": "Forbidden",
-  "message": "Acceso denegado. Se requiere alguno de los roles: [admin]. Tu rol actual es \"customer\".",
-  "path": "/api/v1/products",
-  "timestamp": "2026-11-29T22:00:00.000Z"
-}
-```
-> Los errores internos no controlados (`500`) se registran con su traza completa (`stack`) en `Logger` del servidor para nunca ocultar errores de programación.
-
----
-
-## 📚 5. Documentación Swagger OpenAPI
-
-Al levantar el servidor, la documentación interactiva OpenAPI 3.0 queda publicada en:
-- **Swagger UI:** `http://localhost:3000/api/docs`
-- **Contrato JSON:** `http://localhost:3000/api/docs-json`
-
-### Cómo autenticarse en Swagger UI
-1. Ejecutar `POST /api/v1/auth/login` (o `POST /api/v1/auth/register`).
-2. Copiar el valor de `data.access_token`.
-3. Hacer clic en **Authorize** (arriba a la derecha), pegar el token y confirmar.
-
----
-
-## 🚀 6. Instalación y Ejecución con Bun
-
-### Prerrequisitos
-- [Bun](https://bun.sh/) `>= 1.2`
-- Docker Desktop (para PostgreSQL) o PostgreSQL 15+ local
-
-### Pasos
-```powershell
-# 1. Instalar dependencias con Bun
-bun install
-
-# 2. Configurar variables de entorno (.env basado en .env.example)
-Copy-Item .env.example .env
-
-# 3. Levantar PostgreSQL con Docker Compose
-docker compose up -d
-
-# 4. (Opcional) Crear el usuario administrador inicial (admin@techstore.ec / Admin2026!)
-bun run seed:admin
-
-# 5. Ejecutar la API en modo desarrollo con Bun
-bun run start:dev
-```
-
----
-
-## 🧪 7. Scripts de Compilación, Lint y Pruebas (Jest sobre Bun)
+### Ejecución Local
 
 ```powershell
-# Compilar proyecto TypeScript / NestJS
-bun run --bun build
-
-# Análisis estático de código (oxlint)
-bun run --bun lint
-
-# Ejecutar pruebas unitarias con Jest (5 suites, 25 pruebas)
+# Backend: análisis estático, compilación y pruebas (6 suites unitarias + 14 pruebas E2E)
+bun run lint
+bun run build
 bun run --bun test -- --verbose
-
-# Ejecutar pruebas unitarias con reporte de cobertura
-bun run --bun test:cov
-
-# Ejecutar pruebas HTTP E2E con Jest + Supertest (12 casos críticos)
 bun run --bun test:e2e -- --verbose
+
+# Cliente Web: verificación estricta de tipos y build de producción Vite
+Set-Location client
+bun run typecheck
+bun run build
+Set-Location ..
+
+# Validación de Docker Compose
+docker compose config --quiet
 ```
+
+### Pipeline de GitHub Actions (`.github/workflows/ci.yml`)
+
+Cada `push` o `pull_request` sobre `main`, `master` o `develop` ejecuta tres jobs verificables en la pestaña **Actions** de GitHub:
+1. **`api-ci`**: instala dependencias con `bun install --frozen-lockfile`, ejecuta `oxlint`, compila la API (`bun run build`), corre pruebas unitarias (`Jest`) y pruebas HTTP E2E (`Jest + Supertest`, incluyendo CORS y Swagger).
+2. **`web-ci`**: instala dependencias de `client/`, valida tipos TypeScript (`tsc -b --noEmit`) y compila el bundle de Vite (`vite build`).
+3. **`docker-ci`**: valida `docker compose config` y construye las imágenes Docker de la API y del cliente web para garantizar reproducibilidad.
 
 ---
 
-## 📦 8. Entregables de la Etapa 3
-- Código fuente modularizado con continuidad de Etapas 1, 2 y 3.
-- Documento Word oficial de entrega: [DOCUMENTO_ENTREGA_ETAPA_3.docx](./DOCUMENTO_ENTREGA_ETAPA_3.docx).
-- Pruebas unitarias y E2E automatizadas y verificadas con Jest.
+## 🚀 10. Guía de Despliegue y Migraciones / Esquema
+
+### Estrategia de Esquema de Base de Datos
+En el entorno académico y de despliegue inicial, TypeORM sincroniza las entidades (`users`, `products`, `orders`) automáticamente cuando `DB_SYNCHRONIZE=true` y `SEED_ON_STARTUP=true` realiza una siembra idempotente sin duplicar registros. Para evolución controlada en producción avanzada, se recomienda establecer `DB_SYNCHRONIZE=false` y aplicar migraciones versionadas de TypeORM antes de iniciar el contenedor.
+
+### Despliegue Rápido en Render (Blueprint `render.yaml`)
+1. Subir el repositorio actualizado a GitHub.
+2. En [Render](https://render.com), seleccionar **New → Blueprint** y conectar el repositorio `PTA_API_1era_etapa`.
+3. Render detectará automáticamente `render.yaml` y aprovisionará:
+   - Base de datos PostgreSQL (`techstore-db`).
+   - Servicio web Docker de la API (`techstore-api`) con `DATABASE_URL`, `DB_SSL=true`, `JWT_SECRET` autogenerado, `CORS_ORIGINS` y `SEED_ON_STARTUP=true`.
+   - Sitio estático del cliente web (`techstore-web`) con `VITE_API_BASE_URL` apuntando a la API desplegada y regla de rewrite `/* -> /index.html`.
+4. Verificar `https://<tu-api>.onrender.com/api/v1/health`, `/api/docs` y la URL pública del cliente web.
+
+### Alternativa de Despliegue del Cliente en Vercel
+1. Importar el repositorio en [Vercel](https://vercel.com) configurando **Root Directory = `client`**.
+2. Configurar las variables `VITE_API_BASE_URL` y `VITE_SWAGGER_URL` con la URL real de la API.
+3. Agregar el dominio generado por Vercel a `CORS_ORIGINS` en las variables de entorno de la API.
+4. El archivo `client/vercel.json` ya incluye el rewrite SPA para React Router.
+
+---
+
+## 👥 11. Responsabilidades y Entregables de la Etapa 4
+
+| Integrante | Responsabilidades |
+| :--- | :--- |
+| **Alonso Bailon Kevin Joel** | Continuidad y ajustes del backend NestJS (CORS por entorno, Swagger 4.0, `/health`, `DATABASE_URL`, seed idempotente), desarrollo del cliente web React+Vite+TS, containerización con Dockerfiles y Docker Compose, pipeline CI en GitHub Actions, documentación técnica y preparación de despliegue. |
+
+### Entregables
+- Código fuente integrado (API NestJS + Cliente Web `client/` + Docker + GitHub Actions CI + manifiestos de despliegue).
+- Documento Word final de entrega (se entrega en el aula virtual, fuera del repositorio).

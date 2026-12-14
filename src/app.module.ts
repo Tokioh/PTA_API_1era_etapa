@@ -24,17 +24,38 @@ import { ResponseTransformInterceptor } from './common/interceptors/response-tra
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        host: configService.get<string>('DB_HOST', 'localhost'),
-        port: configService.get<number>('DB_PORT', 5432),
-        username: configService.get<string>('DB_USERNAME', 'postgres'),
-        password: configService.get<string>('DB_PASSWORD', 'postgres'),
-        database: configService.get<string>('DB_NAME', 'techstore_db'),
-        entities: [Product, User, Order],
-        synchronize: true, // En desarrollo crea/actualiza tablas automáticamente
-        logging: process.env.NODE_ENV === 'development',
-      }),
+      useFactory: (configService: ConfigService) => {
+        const databaseUrl = configService.get<string>('DATABASE_URL');
+        const isProd = configService.get<string>('NODE_ENV') === 'production';
+        const synchronize =
+          configService.get<string>('DB_SYNCHRONIZE', 'true') === 'true';
+        const useSsl =
+          configService.get<string>('DB_SSL', 'false') === 'true';
+
+        const baseConfig = {
+          type: 'postgres' as const,
+          entities: [Product, User, Order],
+          synchronize,
+          logging: !isProd,
+          ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+        };
+
+        if (databaseUrl) {
+          return {
+            ...baseConfig,
+            url: databaseUrl,
+          };
+        }
+
+        return {
+          ...baseConfig,
+          host: configService.get<string>('DB_HOST', 'localhost'),
+          port: Number(configService.get<number>('DB_PORT', 5432)),
+          username: configService.get<string>('DB_USERNAME', 'postgres'),
+          password: configService.get<string>('DB_PASSWORD', 'postgres'),
+          database: configService.get<string>('DB_NAME', 'techstore_db'),
+        };
+      },
     }),
     UsersModule,
     AuthModule,

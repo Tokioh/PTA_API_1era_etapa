@@ -1,10 +1,17 @@
 # Compiled output
 /dist
+/coverage
 /node_modules
+client/dist
+client/node_modules
 
 # Environment variables (Nunca subir credenciales reales)
 .env
+.env.local
 .env.production
+client/.env
+client/.env.local
+client/.env.production
 
 # IDEs & Editors
 .vscode/
@@ -20,3 +27,6 @@ Thumbs.db
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Word documents (entregables fuera del repositorio)
+*.docx
